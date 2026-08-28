@@ -60,6 +60,9 @@
   const hasSettingsStoredInProject = hasMagicComment(' // _twconfig_');
 
   let result = null;
+  // Password encryption option. Kept out of the persistent store on purpose so
+  // the password is never written to localStorage / exported settings.
+  let password = '';
   let previewer = null;
   const resetResult = () => {
     previewer = null;
@@ -180,7 +183,9 @@
   const pack = async () => {
     resetResult();
     const task = new Task();
-    result = await task.do(runPackager(task, deepClone($options)));
+    const optionsClone = deepClone($options);
+    optionsClone.password = password;
+    result = await task.do(runPackager(task, optionsClone));
     task.done();
     downloadURL(result.filename, result.url);
   };
@@ -191,6 +196,7 @@
     const task = new Task();
     const optionsClone = deepClone($options);
     optionsClone.target = 'html';
+    optionsClone.password = password;
     try {
       result = await task.do(runPackager(task, optionsClone));
       task.done();
@@ -416,6 +422,15 @@
       {$_('options.username')}
       <input type="text" class="shorter" bind:value={$options.username}>
     </label>
+    <label class="option">
+      {$_('options.password')}
+      <input type="password" class="shorter" autocomplete="off" bind:value={password} placeholder={$_('options.passwordPlaceholder')}>
+    </label>
+    {#if password}
+      <p class="warning">
+        {$_('options.passwordWarning')}
+      </p>
+    {/if}
     {#if $options.username !== defaultOptions.username && cloudVariables.length !== 0}
       <p class="warning">
         {$_('options.customUsernameWarning')}

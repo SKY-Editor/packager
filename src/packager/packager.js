@@ -12,6 +12,7 @@ import {OutdatedPackagerError} from '../common/errors';
 import {darken} from './colors';
 import {Adapter} from './adapter';
 import encodeBigString from './encode-big-string';
+import {encryptProject, getSkyCryptoScript} from './sky-crypto';
 
 const PROGRESS_LOADED_SCRIPTS = 0.1;
 
@@ -1025,7 +1026,17 @@ cd "$(dirname "$0")"
       storageProgressStart = PROGRESS_FETCHED_COMPRESSED;
       storageProgressEnd = PROGRESS_EXTRACTED_COMPRESSED;
 
-      const projectData = new Uint8Array(this.project.arrayBuffer);
+      // When a password is set, the complete compressed project bytes are
+      // encrypted into a self-describing SKYENC1 container *before* they are
+      // embedded. The password / derived key are never written to the output.
+      const projectData = this.options.password
+        ? await encryptProject(new Uint8Array(this.project.arrayBuffer), this.options.password)
+        : new Uint8Array(this.project.arrayBuffer);
+
+      // Inject the runtime decryption + password prompt code when encrypted.
+      if (this.options.password) {
+        result.push(`<script>${getSkyCryptoScript()}</script>`);
+      }
 
       // keep this up-to-date with base85.js
       result.push(`
@@ -1077,8 +1088,16 @@ cd "$(dirname "$0")"
         return Promise.resolve(new Uint8Array(buffer, 0, ${projectData.length}));
       }`;
     } else {
+      // Inject the runtime decryption + password prompt code when encrypted.
+      if (this.options.password) {
+        result.push(`<script>${getSkyCryptoScript()}</script>`);
+      }
+
       let src;
-      if (this.project.type === 'blob' || this.options.target === 'zip-one-asset') {
+      if (this.options.password || this.project.type === 'blob' || this.options.target === 'zip-one-asset') {
+        // When encryption is enabled the whole compressed project is stored as
+        // a single SKYENC1 container inside project.zip, so we always use the
+        // zip loader path (never the split assets/ layout).
         isZip = this.project.type !== 'blob';
         src = './project.zip';
         storageProgressStart = PROGRESS_FETCHED_COMPRESSED;
@@ -1141,7 +1160,7 @@ cd "$(dirname "$0")"
           }
         });
         return () => (${getProjectDataFunction})().then(async (data) => {
-          zip = await Scaffolding.JSZip.loadAsync(data);
+          ${this.options.password ? `data = await window.skyMaybeDecrypt(data);\n          ` : ''}zip = await Scaffolding.JSZip.loadAsync(data);
           const file = findFileInZip('project.json');
           if (!file) {
             throw new Error('project.json is not in zip');
@@ -1157,7 +1176,9 @@ cd "$(dirname "$0")"
           ].filter(i => i),
           (asset) => new URL('./assets/' + asset.assetId + '.' + asset.dataFormat, location).href
         );
-        return ${getProjectDataFunction};`}
+        return ${this.options.password
+          ? `(data) => (${getProjectDataFunction})().then(async (raw) => window.skyMaybeDecrypt(raw))`
+          : getProjectDataFunction};`}
       })();
     </script>`);
 
@@ -1686,7 +1707,13 @@ cd "$(dirname "$0")"
 
     if (this.options.target !== 'html') {
       let zip;
-      if (this.project.type === 'sb3' && this.options.target !== 'zip-one-asset') {
+      if (this.options.password) {
+        // Encrypted packaging: the complete compressed project becomes a
+        // single SKYENC1 container stored as project.zip. The runtime prompt
+        // (injected above) decrypts it in memory before loading.
+        zip = new (await getJSZip());
+        zip.file('project.zip', await encryptProject(new Uint8Array(this.project.arrayBuffer), this.options.password));
+      } else if (this.project.type === 'sb3' && this.options.target !== 'zip-one-asset') {
         zip = await (await getJSZip()).loadAsync(this.project.arrayBuffer);
         for (const file of Object.keys(zip.files)) {
           zip.files[`assets/${file}`] = zip.files[file];
@@ -1775,6 +1802,7 @@ Packager.DEFAULT_OPTIONS = () => ({
   resizeMode: 'preserve-ratio',
   autoplay: false,
   username: 'player####',
+  password: '',
   closeWhenStopped: false,
   projectId: '',
   custom: {
