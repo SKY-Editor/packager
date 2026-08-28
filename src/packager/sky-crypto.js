@@ -222,129 +222,192 @@ export const decryptProject = async (containerData, password) => {
  * injected through an encodeBigString template.
  * @returns {string}
  */
-export const getSkyCryptoScript = () => {
-  // Note: kept intentionally free of backticks / ${} 
+/* ============================================================================
+ * SKYPLAY1 play container ("playback key" auto-decrypt layer).
+ *
+ * Redesigned "password encryption" mode: the packaged project must play with
+ * no password, while unpacking the original project back to a usable sb3
+ * still requires the SKY Editor unpackager + the password. Two containers are
+ * embedded in every password-encrypted output:
+ *
+ *   1. SKYPLAY1 play container  - encrypts the compressed zip with a random
+ *      per-project 256-bit "playback key" that is embedded (obfuscated, never
+ *      in plain text) in the output together with an auto-decrypt runtime
+ *      layer. The project opens and plays with no password prompt at all.
+ *   2. SKYENC1 unpack container - encrypts the same zip with a key derived
+ *      from the user's password (PBKDF2). The password / derived key are
+ *      never written anywhere. Only the SKY Editor unpackager can restore the
+ *      original project from this container, and only with the password.
+ *
+ * SKYPLAY1 container format:
+ *   0-7    : magic "SKYPLAY1" (8 bytes, ASCII)
+ *   8      : version (uint8, currently 1)
+ *   9-12   : ciphertext length (uint32 LE)
+ *   13-24  : nonce (12 bytes)
+ *   25...  : ciphertext (AES-256-GCM, 128-bit tag appended)
+ *
+ * Honest security boundary: the playback key must live in the output for the
+ * project to run client-side, so "plays without password" necessarily means a
+ * determined user can extract the playback container + key. What the redesign
+ * guarantees is behaviour: the output opens and plays with no password, while
+ * the password-protected SKYENC1 unpack container is the canonical source the
+ * unpackager restores from.
+ * ========================================================================== */
+const SKY_PLAY_MAGIC = 'SKYPLAY1';
+export const SKY_PLAY_VERSION = 1;
+const PLAY_KEY_BYTES = 32;
+// Fixed XOR mask used to obfuscate the embedded playback key (SHA-256 of a
+// constant label). The plain key never appears in the output; the runtime
+// layer reverses the mask in memory.
+const SKY_PLAY_KEY_MASK = [
+  200, 204, 45, 0, 114, 96, 72, 110, 199, 177, 13, 25, 157, 97, 220, 251,
+  182, 193, 62, 148, 232, 187, 126, 30, 178, 66, 242, 71, 84, 82, 126, 107
+];
+
+/**
+ * Generate a fresh random 256-bit playback key for one password-encrypted
+ * output. Called once per packaging run.
+ * @returns {Uint8Array} 32 random bytes.
+ */
+export const generatePlayKey = () => {
+  const key = new Uint8Array(PLAY_KEY_BYTES);
+  getRandomValues(key);
+  return key;
+};
+
+/**
+ * Encrypt complete compressed project zip bytes into a SKYPLAY1 play container
+ * using an explicit (random) playback key. No password involved.
+ * @param {ArrayBuffer|Uint8Array} compressedZipBytes
+ * @param {Uint8Array} keyBytes - 32 random bytes (PLAY_KEY_BYTES).
+ * @returns {Promise<Uint8Array>} container bytes.
+ */
+export const encryptPlayContainer = async (compressedZipBytes, keyBytes) => {
+  const plain = compressedZipBytes instanceof Uint8Array
+    ? compressedZipBytes
+    : new Uint8Array(compressedZipBytes);
+
+  const nonce = new Uint8Array(NONCE_LENGTH);
+  getRandomValues(nonce);
+
+  const subtle = getSubtle();
+  const key = await subtle.importKey(
+    'raw',
+    keyBytes,
+    AES_ALGO,
+    false,
+    ['encrypt']
+  );
+  const encrypted = await subtle.encrypt(
+    {
+      name: AES_ALGO,
+      iv: nonce,
+      tagLength: 128
+    },
+    key,
+    plain
+  );
+  const ciphertext = new Uint8Array(encrypted);
+
+  const container = new Uint8Array(25 + ciphertext.length);
+  const view = new DataView(container.buffer);
+  for (let i = 0; i < SKY_PLAY_MAGIC.length; i++) {
+    container[i] = SKY_PLAY_MAGIC.charCodeAt(i);
+  }
+  view.setUint8(8, SKY_PLAY_VERSION);
+  view.setUint32(9, ciphertext.length, true);
+  container.set(nonce, 13);
+  container.set(ciphertext, 25);
+  return container;
+};
+
+/**
+ * Detect whether a byte sequence starts with the SKYPLAY1 magic number.
+ * @param {ArrayBuffer|Uint8Array} data
+ * @returns {boolean}
+ */
+export const isSkyPlay = (data) => {
+  const view = new Uint8Array(data);
+  if (view.length < 25) {
+    return false;
+  }
+  for (let i = 0; i < SKY_PLAY_MAGIC.length; i++) {
+    if (view[i] !== SKY_PLAY_MAGIC.charCodeAt(i)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * Obfuscate a 32-byte playback key into a plain-ASCII hex string. The key
+ * bytes are XORed with a fixed mask before hex encoding so the raw key never
+ * appears in the output. The runtime layer (getSkyCryptoScript) reverses this.
+ * @param {Uint8Array} keyBytes
+ * @returns {string} 64 lower-case hex characters.
+ */
+export const obfuscatePlayKey = (keyBytes) => {
+  const hex = [];
+  for (let i = 0; i < PLAY_KEY_BYTES; i++) {
+    const b = keyBytes[i] ^ SKY_PLAY_KEY_MASK[i];
+    hex.push(b.toString(16).padStart(2, '0'));
+  }
+  return hex.join('');
+};
+
+/**
+ * Generate the runtime script that is embedded into packaged HTML files when
+ * the "password encryption" level is selected (redesigned behaviour: play
+ * freely, password only for unpacking). It transparently detects a SKYPLAY1
+ * play container, restores the obfuscated playback key in memory, decrypts the
+ * payload and returns the original compressed zip bytes - with NO password
+ * prompt and no UI of any kind. Must NOT contain backticks or "${" sequences
+ * because it is injected through an encodeBigString template.
+ * @param {string} playKeyObfuscated - 64-char hex from obfuscatePlayKey().
+ * @returns {string}
+ */
+export const getSkyCryptoScript = (playKeyObfuscated) => {
+  // Note: kept intentionally free of backticks / ${}
   const lines = [];
   lines.push('(function() {');
-  lines.push('  var SKY_MAGIC_STR = "SKYENC1";');
-  lines.push('  var SKY_ENCRYPTED = true;');
-  lines.push('  function skyIsEncrypted(data) {');
+  lines.push('  var SKY_PLAY_MAGIC_STR = "SKYPLAY1";');
+  lines.push('  var SKY_PLAY_KEY_HEX = "' + playKeyObfuscated + '";');
+  lines.push('  var SKY_PLAY_KEY_MASK = [' + SKY_PLAY_KEY_MASK.join(',') + '];');
+  lines.push('  function skyPlayRestoreKey() {');
+  lines.push('    var key = new Uint8Array(32);');
+  lines.push('    for (var i = 0; i < 32; i++) {');
+  lines.push('      key[i] = parseInt(SKY_PLAY_KEY_HEX.substr(i * 2, 2), 16) ^ SKY_PLAY_KEY_MASK[i];');
+  lines.push('    }');
+  lines.push('    return key;');
+  lines.push('  }');
+  lines.push('  function skyIsPlay(data) {');
   lines.push('    var u = (data instanceof Uint8Array) ? data : new Uint8Array(data);');
-  lines.push('    if (u.length < 24) return false;');
-  lines.push('    for (var i = 0; i < 7; i++) { if (u[i] !== SKY_MAGIC_STR.charCodeAt(i)) return false; }');
+  lines.push('    if (u.length < 25) return false;');
+  lines.push('    for (var i = 0; i < 8; i++) { if (u[i] !== SKY_PLAY_MAGIC_STR.charCodeAt(i)) return false; }');
   lines.push('    return true;');
   lines.push('  }');
-  lines.push('  function skyCreatePasswordUI() {');
-  lines.push('    var overlay = document.createElement("div");');
-  lines.push('    overlay.id = "sky-password-overlay";');
-  lines.push('    var style = overlay.style;');
-  lines.push('    style.position = "absolute"; style.top = "0"; style.left = "0";');
-  lines.push('    style.width = "100%"; style.height = "100%"; style.zIndex = "2147483647";');
-  lines.push('    style.boxSizing = "border-box";');
-  lines.push('    style.display = "flex"; style.flexDirection = "column";');
-  lines.push('    style.alignItems = "center"; style.justifyContent = "center";');
-  lines.push('    style.textAlign = "center"; style.fontFamily = "sans-serif";');
-  lines.push('    style.background = "linear-gradient(160deg, #10101c 0%, #1c1c30 60%, #232340 100%)";');
-  lines.push('    style.color = "#fff";');
-  lines.push('    var card = document.createElement("div");');
-  lines.push('    card.style.background = "rgba(255,255,255,0.06)";');
-  lines.push('    card.style.border = "1px solid rgba(255,255,255,0.18)";');
-  lines.push('    card.style.borderRadius = "14px";');
-  lines.push('    card.style.padding = "28px 34px";');
-  lines.push('    card.style.width = "min(90%, 380px)";');
-  lines.push('    card.style.boxShadow = "0 12px 40px rgba(0,0,0,0.45)";');
-  lines.push('    card.style.boxSizing = "border-box";');
-  lines.push('    var title = document.createElement("div");');
-  lines.push('    title.textContent = "This project is password protected";');
-  lines.push('    title.style.fontSize = "19px"; title.style.fontWeight = "bold";');
-  lines.push('    title.style.marginBottom = "14px";');
-  lines.push('    var lock = document.createElement("div");');
-  lines.push('    lock.textContent = "SKYENC1";');
-  lines.push('    lock.style.fontSize = "11px"; lock.style.letterSpacing = "3px";');
-  lines.push('    lock.style.opacity = "0.55"; lock.style.marginBottom = "10px";');
-  lines.push('    lock.style.fontWeight = "bold";');
-  lines.push('    var sub = document.createElement("div");');
-  lines.push('    sub.textContent = "Enter the password to decrypt and play this project.";');
-  lines.push('    sub.style.fontSize = "14px"; sub.style.opacity = "0.8"; sub.style.marginBottom = "18px";');
-  lines.push('    var input = document.createElement("input");');
-  lines.push('    input.type = "password"; input.autocomplete = "off";');
-  lines.push('    input.placeholder = "Password";');
-  lines.push('    input.style.width = "100%"; input.style.padding = "10px 12px";');
-  lines.push('    input.style.fontSize = "15px"; input.style.borderRadius = "8px";');
-  lines.push('    input.style.border = "1px solid rgba(255,255,255,0.35)";');
-  lines.push('    input.style.background = "rgba(0,0,0,0.35)"; input.style.color = "#fff";');
-  lines.push('    input.style.boxSizing = "border-box"; input.style.outline = "none";');
-  lines.push('    var error = document.createElement("div");');
-  lines.push('    error.textContent = "Wrong password. Please try again.";');
-  lines.push('    error.style.color = "#ff6b6b"; error.style.fontSize = "13px";');
-  lines.push('    error.style.marginTop = "10px"; error.style.minHeight = "16px";');
-  lines.push('    error.style.display = "none";');
-  lines.push('    var buttons = document.createElement("div");');
-  lines.push('    buttons.style.marginTop = "16px"; buttons.style.display = "flex";');
-  lines.push('    buttons.style.gap = "10px"; buttons.style.justifyContent = "center";');
-  lines.push('    var ok = document.createElement("button");');
-  lines.push('    ok.textContent = "Unlock";');
-  lines.push('    ok.style.padding = "9px 22px"; ok.style.borderRadius = "8px";');
-  lines.push('    ok.style.border = "0"; ok.style.cursor = "pointer";');
-  lines.push('    ok.style.background = "#4cbf56"; ok.style.color = "#fff";');
-  lines.push('    ok.style.fontSize = "14px"; ok.style.fontWeight = "bold";');
-  lines.push('    var cancel = document.createElement("button");');
-  lines.push('    cancel.textContent = "Cancel";');
-  lines.push('    cancel.style.padding = "9px 18px"; cancel.style.borderRadius = "8px";');
-  lines.push('    cancel.style.border = "0"; cancel.style.cursor = "pointer";');
-  lines.push('    cancel.style.background = "rgba(255,255,255,0.12)"; cancel.style.color = "#fff";');
-  lines.push('    cancel.style.fontSize = "14px";');
-  lines.push('    buttons.appendChild(ok);');
-  lines.push('    buttons.appendChild(cancel);');
-  lines.push('    card.appendChild(lock); card.appendChild(title); card.appendChild(sub);');
-  lines.push('    card.appendChild(input); card.appendChild(error); card.appendChild(buttons);');
-  lines.push('    overlay.appendChild(card);');
-  lines.push('    document.body.appendChild(overlay);');
-  lines.push('    input.focus();');
-  lines.push('    var resolveWait = null;');
-  lines.push('    function submit() { var v = input.value; if (!v) { input.focus(); return; } if (resolveWait) { var r = resolveWait; resolveWait = null; r(v); } }');
-  lines.push('    ok.addEventListener("click", submit);');
-  lines.push('    cancel.addEventListener("click", function() { if (resolveWait) { var r = resolveWait; resolveWait = null; r(null); } });');
-  lines.push('    input.addEventListener("keydown", function(e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });');
-  lines.push('    overlay.showError = function() { error.style.display = "block"; input.value = ""; input.focus(); };');
-  lines.push('    overlay.waitForPassword = function() { return new Promise(function(resolve) { resolveWait = resolve; }); };');
-  lines.push('    overlay.remove = function() { if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); } };');
-  lines.push('    return overlay;');
-  lines.push('  }');
-  lines.push('  async function skyMaybeDecrypt(data) {');
-  lines.push('    if (!skyIsEncrypted(data)) return data;');
+  lines.push('  function skyUnpackPlay(data) {');
   lines.push('    var u = (data instanceof Uint8Array) ? data : new Uint8Array(data);');
   lines.push('    var view = new DataView(u.buffer, u.byteOffset, u.byteLength);');
-  lines.push('    var version = view.getUint8(7);');
-  lines.push('    if (version !== 1) { throw new Error("Unsupported SKY container version: " + version); }');
-  lines.push('    var saltLen = view.getUint32(8, true);');
-  lines.push('    var iterations = view.getUint32(12, true);');
-  lines.push('    var nonceLen = view.getUint32(16, true);');
-  lines.push('    var cipherLen = view.getUint32(20, true);');
-  lines.push('    var offset = 24;');
-  lines.push('    var salt = u.subarray(offset, offset + saltLen); offset += saltLen;');
-  lines.push('    var nonce = u.subarray(offset, offset + nonceLen); offset += nonceLen;');
-  lines.push('    var ciphertext = u.subarray(offset, offset + cipherLen);');
-  lines.push('    var overlay = skyCreatePasswordUI();');
-  lines.push('    for (;;) {');
-  lines.push('      var password = await overlay.waitForPassword();');
-  lines.push('      if (password === null) {');
-  lines.push('        overlay.remove();');
-  lines.push('        throw new Error("Password required to open this project.");');
-  lines.push('      }');
-  lines.push('      try {');
-  lines.push('        var keyMaterial = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);');
-  lines.push('        var key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iterations, hash: "SHA-256" }, keyMaterial, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);');
-  lines.push('        var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, tagLength: 128 }, key, ciphertext);');
-  lines.push('        overlay.remove();');
-  lines.push('        return new Uint8Array(plain);');
-  lines.push('      } catch (e) {');
-  lines.push('        overlay.showError();');
-  lines.push('      }');
-  lines.push('    }');
+  lines.push('    var version = view.getUint8(8);');
+  lines.push('    if (version !== 1) { throw new Error("Unsupported SKY play container version: " + version); }');
+  lines.push('    var cipherLen = view.getUint32(9, true);');
+  lines.push('    var nonce = u.subarray(13, 25);');
+  lines.push('    var ciphertext = u.subarray(25, 25 + cipherLen);');
+  lines.push('    if (ciphertext.length !== cipherLen) { throw new Error("Corrupted SKY play container: length mismatch."); }');
+  lines.push('    return crypto.subtle.importKey("raw", skyPlayRestoreKey(), "AES-GCM", false, ["decrypt"])');
+  lines.push('      .then(function(key) {');
+  lines.push('        return crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, tagLength: 128 }, key, ciphertext);');
+  lines.push('      })');
+  lines.push('      .then(function(plain) { return new Uint8Array(plain); });');
   lines.push('  }');
-  lines.push('  window.skyMaybeDecrypt = skyMaybeDecrypt;');
-  lines.push('  window.skyIsEncrypted = skyIsEncrypted;');
+  lines.push('  window.skyMaybeDecrypt = function(data) {');
+  lines.push('    if (skyIsPlay(data)) {');
+  lines.push('      try { return skyUnpackPlay(data); } catch (e) { return Promise.reject(e); }');
+  lines.push('    }');
+  lines.push('    return Promise.resolve(data);');
+  lines.push('  };');
+  lines.push('  window.skyIsPlay = skyIsPlay;');
   lines.push('  window.SKY_ENCRYPTED = true;');
   lines.push('})();');
 

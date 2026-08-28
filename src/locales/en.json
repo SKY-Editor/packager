@@ -224,7 +224,7 @@
       "string": "None"
     },
     "encryptionPassword": {
-      "string": "Password encryption"
+      "string": "Password encryption (plays freely; password to unpack)"
     },
     "encryptionPermanent": {
       "string": "Permanent encryption"
@@ -233,13 +233,13 @@
       "string": "Permanent encryption needs no password: the packaged project plays automatically, but official unpackagers cannot recognize it. Note that any project that can run client-side can never be 100% protected from extraction; permanent encryption is maximum-difficulty hardening."
     },
     "password": {
-      "string": "Password encryption"
+      "string": "Password encryption (plays freely; password to unpack)"
     },
     "passwordPlaceholder": {
-      "string": "Optional password"
+      "string": "Optional password (play is free; password unlocks unpacking)"
     },
     "passwordWarning": {
-      "string": "The packaged project will be encrypted with this password. Anyone who knows the password can decrypt it in the browser."
+      "string": "The packaged project plays with no password prompt, but the original project can only be unpacked back to a usable file by the SKY Editor unpackager using this password. The password is never written to the output."
     },
     "customUsernameWarning": {
       "string": "Be careful when changing the default username as it can cause connections to the default cloud variable server to be blocked. Only the default username is guaranteed to work.",

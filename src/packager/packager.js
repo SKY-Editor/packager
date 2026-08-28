@@ -16,7 +16,10 @@ import {
   encryptProject,
   permanentEncryptProject,
   getSkyCryptoScript,
-  getSkyHardScript
+  getSkyHardScript,
+  generatePlayKey,
+  encryptPlayContainer,
+  obfuscatePlayKey
 } from './sky-crypto';
 
 const PROGRESS_LOADED_SCRIPTS = 0.1;
@@ -227,26 +230,62 @@ class Packager extends EventTarget {
     return this.encryptionMode() !== 'none';
   }
 
-  // Wrap the complete compressed project bytes according to the selected
-  // encryption level. Returns the bytes to embed.
-  async encryptProjectData (compressedZipBytes) {
+  // Build the encryption payload for the selected level (cached per instance
+  // so the play container / unpack container share one playback key and one
+  // project zip). Returns:
+  //   { mode: 'none'|'password'|'permanent', playContainer: Uint8Array,
+  //     unpackContainer: Uint8Array|null, playKeyObfuscated: string }
+  // playContainer is what the output embeds and auto-plays (SKYPLAY1 for
+  // password mode, SKYHARD1 for permanent mode, raw zip for none). For
+  // password mode unpackContainer is a SKYENC1 container that only the SKY
+  // Editor unpackager can restore with the password.
+  async generateEncryptionPayload (compressedZipBytes) {
+    if (this._encryptionPayload) {
+      return this._encryptionPayload;
+    }
     const mode = this.encryptionMode();
     if (mode === 'password') {
-      return encryptProject(compressedZipBytes, this.options.password);
+      const playKey = generatePlayKey();
+      this._encryptionPayload = {
+        mode,
+        playContainer: await encryptPlayContainer(compressedZipBytes, playKey),
+        unpackContainer: await encryptProject(compressedZipBytes, this.options.password),
+        playKeyObfuscated: obfuscatePlayKey(playKey)
+      };
+    } else if (mode === 'permanent') {
+      this._encryptionPayload = {
+        mode,
+        playContainer: permanentEncryptProject(compressedZipBytes),
+        unpackContainer: null,
+        playKeyObfuscated: ''
+      };
+    } else {
+      this._encryptionPayload = {
+        mode,
+        playContainer: new Uint8Array(compressedZipBytes),
+        unpackContainer: null,
+        playKeyObfuscated: ''
+      };
     }
-    if (mode === 'permanent') {
-      return permanentEncryptProject(compressedZipBytes);
-    }
-    return new Uint8Array(compressedZipBytes);
+    return this._encryptionPayload;
+  }
+
+  // Wrap the complete compressed project bytes according to the selected
+  // encryption level. Returns the bytes to embed as the playable payload.
+  async encryptProjectData (compressedZipBytes) {
+    const payload = await this.generateEncryptionPayload(compressedZipBytes);
+    return payload.playContainer;
   }
 
   // Return the runtime script for the selected encryption level, or ''.
-  encryptionRuntimeScript () {
-    const mode = this.encryptionMode();
-    if (mode === 'password') {
-      return getSkyCryptoScript();
+  encryptionRuntimeScript (payload) {
+    if (!payload) {
+      return '';
     }
-    if (mode === 'permanent') {
+    if (payload.mode === 'password') {
+      return getSkyCryptoScript(payload.playKeyObfuscated);
+    }
+    if (payload.mode === 'permanent') {
       return getSkyHardScript();
     }
     return '';
@@ -1071,21 +1110,25 @@ cd "$(dirname "$0")"
     let storageProgressStart;
     let storageProgressEnd;
 
+    // When an encryption level is selected, the complete compressed project
+    // bytes are wrapped into a self-describing container (SKYPLAY1 for
+    // password mode - auto-plays with no password, SKYHARD1 for permanent
+    // mode) *before* they are embedded / stored as the playable project data.
+    // The password / derived key are never written to the output.
+    let payload = null;
+    if (this.isEncrypted()) {
+      payload = await this.generateEncryptionPayload(new Uint8Array(this.project.arrayBuffer));
+    }
+
     if (this.options.target === 'html') {
       isZip = this.project.type !== 'blob';
       storageProgressStart = PROGRESS_FETCHED_COMPRESSED;
       storageProgressEnd = PROGRESS_EXTRACTED_COMPRESSED;
 
-      // When an encryption level is selected, the complete compressed project
-      // bytes are wrapped into a self-describing container (SKYENC1 for
-      // password encryption, SKYHARD1 for permanent encryption) *before* they
-      // are embedded. The password / derived key are never written to the
-      // output for password mode; permanent mode derives all parameters from
-      // the data itself.
-      const projectData = await this.encryptProjectData(new Uint8Array(this.project.arrayBuffer));
+      const projectData = payload ? payload.playContainer : new Uint8Array(this.project.arrayBuffer);
 
       // Inject the runtime un-pack code when encrypted.
-      const runtimeScript = this.encryptionRuntimeScript();
+      const runtimeScript = this.encryptionRuntimeScript(payload);
       if (runtimeScript) {
         result.push(`<script>${runtimeScript}</script>`);
       }
@@ -1134,6 +1177,19 @@ cd "$(dirname "$0")"
         result.push(`<script data="${base85}">decodeChunk(${projectChunk.length})</script>\n`);
       }
 
+      // Password mode: also embed the SKYENC1 "unpack container" (password
+      // protected) in dedicated scripts with a distinct marker. It is inert at
+      // runtime - only the SKY Editor unpackager reads it to restore the
+      // original project with the user's password, so it must never be
+      // confused with the SKYPLAY1 play data above.
+      if (payload && payload.unpackContainer) {
+        for (let i = 0; i < payload.unpackContainer.length; i += CHUNK_SIZE) {
+          const unpackChunk = payload.unpackContainer.subarray(i, i + CHUNK_SIZE);
+          const unpackBase85 = encode(unpackChunk);
+          result.push(`<script type="sky-enc1" data="${unpackBase85}">decodeSkyUnpack(${unpackChunk.length})</script>\n`);
+        }
+      }
+
       getProjectDataFunction = `() => {
         const buffer = projectDecodeBuffer;
         projectDecodeBuffer = null; // Allow GC
@@ -1141,7 +1197,7 @@ cd "$(dirname "$0")"
       }`;
     } else {
       // Inject the runtime un-pack code when encrypted.
-      const runtimeScript = this.encryptionRuntimeScript();
+      const runtimeScript = this.encryptionRuntimeScript(payload);
       if (runtimeScript) {
         result.push(`<script>${runtimeScript}</script>`);
       }
@@ -1149,10 +1205,11 @@ cd "$(dirname "$0")"
       let src;
       if (this.isEncrypted() || this.project.type === 'blob' || this.options.target === 'zip-one-asset') {
         // When encryption is enabled the whole compressed project is stored as
-        // a single SKY container inside project.zip, so we always use the
+        // a SKY container (SKYPLAY1 under project.skyplay for password mode,
+        // SKYHARD1 under project.zip for permanent mode) so we always use the
         // zip loader path (never the split assets/ layout).
         isZip = this.project.type !== 'blob';
-        src = './project.zip';
+        src = payload && payload.mode === 'password' ? './project.skyplay' : './project.zip';
         storageProgressStart = PROGRESS_FETCHED_COMPRESSED;
         storageProgressEnd = PROGRESS_EXTRACTED_COMPRESSED;
       } else {
@@ -1761,12 +1818,21 @@ cd "$(dirname "$0")"
     if (this.options.target !== 'html') {
       let zip;
       if (this.isEncrypted()) {
-        // Encrypted packaging: the complete compressed project becomes a
-        // single SKY container (SKYENC1 for password mode, SKYHARD1 for
-        // permanent mode) stored as project.zip. The runtime un-pack layer
-        // (injected above) restores it in memory before loading.
+        // Encrypted packaging. Password mode embeds two containers: a
+        // SKYPLAY1 play container (project.skyplay, auto-decrypts to play with
+        // no password) and a SKYENC1 unpack container (project.zip, restored
+        // by the SKY Editor unpackager with the password). Permanent mode
+        // embeds a single SKYHARD1 container as project.zip (self-unpacks).
+        // The runtime un-pack layer (injected above) restores the play
+        // container in memory before loading.
+        const payload = await this.generateEncryptionPayload(new Uint8Array(this.project.arrayBuffer));
         zip = new (await getJSZip());
-        zip.file('project.zip', await this.encryptProjectData(new Uint8Array(this.project.arrayBuffer)));
+        if (payload.mode === 'password') {
+          zip.file('project.zip', payload.unpackContainer);
+          zip.file('project.skyplay', payload.playContainer);
+        } else {
+          zip.file('project.zip', payload.playContainer);
+        }
       } else if (this.project.type === 'sb3' && this.options.target !== 'zip-one-asset') {
         zip = await (await getJSZip()).loadAsync(this.project.arrayBuffer);
         for (const file of Object.keys(zip.files)) {
