@@ -264,7 +264,7 @@ export const getSkyCryptoScript = () => {
   lines.push('    lock.style.opacity = "0.55"; lock.style.marginBottom = "10px";');
   lines.push('    lock.style.fontWeight = "bold";');
   lines.push('    var sub = document.createElement("div");');
-  lines.push('    sub.textContent = "Enter the password to decrypt and play this project.");');
+  lines.push('    sub.textContent = "Enter the password to decrypt and play this project.";');
   lines.push('    sub.style.fontSize = "14px"; sub.style.opacity = "0.8"; sub.style.marginBottom = "18px";');
   lines.push('    var input = document.createElement("input");');
   lines.push('    input.type = "password"; input.autocomplete = "off";');
