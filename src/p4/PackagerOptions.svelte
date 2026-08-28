@@ -60,8 +60,10 @@
   const hasSettingsStoredInProject = hasMagicComment(' // _twconfig_');
 
   let result = null;
-  // Password encryption option. Kept out of the persistent store on purpose so
-  // the password is never written to localStorage / exported settings.
+  // Encryption level ('none' | 'password' | 'permanent'). The password itself
+  // is kept out of the persistent store on purpose so it is never written to
+  // localStorage / exported settings.
+  let encryption = 'none';
   let password = '';
   let previewer = null;
   const resetResult = () => {
@@ -184,6 +186,7 @@
     resetResult();
     const task = new Task();
     const optionsClone = deepClone($options);
+    optionsClone.encryption = encryption;
     optionsClone.password = password;
     result = await task.do(runPackager(task, optionsClone));
     task.done();
@@ -196,6 +199,7 @@
     const task = new Task();
     const optionsClone = deepClone($options);
     optionsClone.target = 'html';
+    optionsClone.encryption = encryption;
     optionsClone.password = password;
     try {
       result = await task.do(runPackager(task, optionsClone));
@@ -423,12 +427,27 @@
       <input type="text" class="shorter" bind:value={$options.username}>
     </label>
     <label class="option">
-      {$_('options.password')}
-      <input type="password" class="shorter" autocomplete="off" bind:value={password} placeholder={$_('options.passwordPlaceholder')}>
+      {$_('options.encryption')}
+      <select class="shorter" bind:value={encryption}>
+        <option value="none">{$_('options.encryptionNone')}</option>
+        <option value="password">{$_('options.encryptionPassword')}</option>
+        <option value="permanent">{$_('options.encryptionPermanent')}</option>
+      </select>
     </label>
-    {#if password}
+    {#if encryption === 'password'}
+      <label class="option">
+        {$_('options.password')}
+        <input type="password" class="shorter" autocomplete="off" bind:value={password} placeholder={$_('options.passwordPlaceholder')}>
+      </label>
+      {#if password}
+        <p class="warning">
+          {$_('options.passwordWarning')}
+        </p>
+      {/if}
+    {/if}
+    {#if encryption === 'permanent'}
       <p class="warning">
-        {$_('options.passwordWarning')}
+        {$_('options.encryptionPermanentWarning')}
       </p>
     {/if}
     {#if $options.username !== defaultOptions.username && cloudVariables.length !== 0}

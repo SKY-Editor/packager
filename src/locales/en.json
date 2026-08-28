@@ -217,6 +217,21 @@
     "username": {
       "string": "Username (each \"#\" gets replaced with a random number)"
     },
+    "encryption": {
+      "string": "Encryption"
+    },
+    "encryptionNone": {
+      "string": "None"
+    },
+    "encryptionPassword": {
+      "string": "Password encryption"
+    },
+    "encryptionPermanent": {
+      "string": "Permanent encryption"
+    },
+    "encryptionPermanentWarning": {
+      "string": "Permanent encryption needs no password: the packaged project plays automatically, but official unpackagers cannot recognize it. Note that any project that can run client-side can never be 100% protected from extraction; permanent encryption is maximum-difficulty hardening."
+    },
     "password": {
       "string": "Password encryption"
     },
