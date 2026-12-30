@@ -4,34 +4,41 @@
   export let caption = false;
   export let center = false;
   export let modal = false;
-  export let accent = '';
   export let reset;
 </script>
 
 <style>
   .card {
-    max-width: 625px;
-    margin: auto;
-    border-radius: 0.3em;
-    background-color: #fff;
-    padding: 1em;
-    margin-top: 1em;
-    margin-bottom: 1em;
-    box-shadow: 0 2px 0.5em 0.1em rgba(0, 0, 0, 0.2);
+    max-width: var(--sky-content-width);
+    margin: var(--sky-space-5) auto;
+    padding: var(--sky-space-6);
+    box-sizing: border-box;
+    border: 1px solid var(--sky-border);
+    border-radius: var(--sky-radius-lg);
+    background-color: var(--sky-surface);
+    box-shadow: var(--sky-shadow-xs);
+    transition: box-shadow var(--sky-transition), border-color var(--sky-transition);
   }
-  :global([theme="dark"]) .card {
-    background: #222;
+  .card:hover {
+    box-shadow: var(--sky-shadow-sm);
   }
   .caption {
-    font-style: italic;
+    background-color: var(--sky-surface-muted);
+    border-style: dashed;
+    padding: var(--sky-space-4) var(--sky-space-5);
+    color: var(--sky-text-muted);
+    font-size: var(--sky-font-size-sm);
+  }
+  .caption:hover {
+    box-shadow: none;
   }
   .modal {
     width: 100%;
     max-width: 400px;
-    margin: 0 8px;
+    margin: 0 var(--sky-space-2);
   }
   .center {
-    height: 40px;
+    min-height: 40px;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -47,7 +54,6 @@
   class:caption
   class:modal
   class:center={caption || center}
-  style:border-top={accent ? `6px solid ${accent}` : ''}
 >
   {#if reset}
     <div class="reset">

@@ -1,4 +1,15 @@
 const path = require('path');
+
+// svelte-loader 在 webpack 4 下会打印一条红色建议：把 "svelte" 加入 resolve.conditionNames。
+// conditionNames 是 webpack 5 才有的选项，本项目用 webpack 4（schema 为 additionalProperties: false），
+// 加进 resolve 会被校验拒绝导致服务无法启动，因此这里只把这条无害提示静音，其余警告照常输出。
+const __originalConsoleWarn = console.warn;
+console.warn = function (...args) {
+  if (typeof args[0] === 'string' && args[0].includes('resolve.conditionNames')) {
+    return;
+  }
+  return __originalConsoleWarn.apply(console, args);
+};
 const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const BundleAnalyzerPlugin = require('webpack-bundle-analyzer').BundleAnalyzerPlugin;

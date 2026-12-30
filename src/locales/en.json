@@ -1,4 +1,168 @@
 {
+  "packSteps": {
+    "flowTitle": {
+      "string": "Pack workflow"
+    },
+    "navigation": {
+      "string": "Packaging steps"
+    },
+    "tabBar": {
+      "string": "Mode tabs"
+    },
+    "about": {
+      "string": "About the packager"
+    },
+    "prev": {
+      "string": "Previous"
+    },
+    "next": {
+      "string": "Next"
+    },
+    "project": {
+      "string": "Project"
+    },
+    "runtime": {
+      "string": "Performance"
+    },
+    "startup": {
+      "string": "Startup & safety"
+    },
+    "player": {
+      "string": "Player"
+    },
+    "controls": {
+      "string": "Controls"
+    },
+    "appearance": {
+      "string": "Appearance"
+    },
+    "interaction": {
+      "string": "Interaction"
+    },
+    "cloud": {
+      "string": "Cloud variables"
+    },
+    "advanced": {
+      "string": "Compiler & extensions"
+    },
+    "custom": {
+      "string": "Customization"
+    },
+    "target": {
+      "string": "Output target"
+    },
+    "platform": {
+      "string": "App settings"
+    },
+    "steamworks": {
+      "string": "Steamworks"
+    },
+    "package": {
+      "string": "Package"
+    },
+    "runtimeTitle": {
+      "string": "Runtime performance"
+    },
+    "runtimeDesc": {
+      "string": "Adjust turbo mode, frame rate, interpolation, pen quality, and runtime limits."
+    },
+    "runtimePerfGroup": {
+      "string": "Performance & visuals"
+    },
+    "runtimeLimitGroup": {
+      "string": "Runtime limits"
+    },
+    "startupTitle": {
+      "string": "Startup & safety"
+    },
+    "startupDesc": {
+      "string": "Configure player username, project encryption, close behavior, and stage size."
+    },
+    "startupAccessGroup": {
+      "string": "Startup & access"
+    },
+    "playerTitle": {
+      "string": "Player & loading screen"
+    },
+    "playerDesc": {
+      "string": "Set the page title, icon, and loading screen for the packaged project."
+    },
+    "controlsTitle": {
+      "string": "Startup & playback controls"
+    },
+    "controlsDesc": {
+      "string": "Choose autoplay behavior and which control buttons appear in the player."
+    },
+    "appearanceTitle": {
+      "string": "Colors & monitors"
+    },
+    "appearanceDesc": {
+      "string": "Customize player colors and how variable and list monitors are displayed."
+    },
+    "interactionTitle": {
+      "string": "Interaction controls"
+    },
+    "interactionDesc": {
+      "string": "Configure cursor style, pointer lock, and gamepad support."
+    },
+    "cloudTitle": {
+      "string": "Cloud variables"
+    },
+    "cloudDesc": {
+      "string": "Configure cloud variable storage and cloud behaviors."
+    },
+    "advancedTitle": {
+      "string": "Compiler & extensions"
+    },
+    "advancedDesc": {
+      "string": "Control the compiler, extension loading, packaged runtime, and texture size."
+    },
+    "customTitle": {
+      "string": "Customization & project ID"
+    },
+    "customDesc": {
+      "string": "Inject custom CSS and JavaScript, and set the project identifier."
+    },
+    "projectIdentity": {
+      "string": "Project identity"
+    },
+    "targetTitle": {
+      "string": "Output target"
+    },
+    "targetDesc": {
+      "string": "Choose the output format or target platform."
+    },
+    "targetWebGroup": {
+      "string": "Web & embeds"
+    },
+    "targetDesktopGroup": {
+      "string": "Desktop applications"
+    },
+    "platformTitle": {
+      "string": "Application settings"
+    },
+    "platformDesc": {
+      "string": "Fill in application details and review platform notes."
+    },
+    "platformNotes": {
+      "string": "Platform notes & cautions"
+    },
+    "steamworksTitle": {
+      "string": "Steamworks extension"
+    },
+    "steamworksDesc": {
+      "string": "Configure the Steamworks extension App ID and error handling."
+    },
+    "packageTitle": {
+      "string": "Package & export"
+    },
+    "packageDesc": {
+      "string": "Package or preview the project, or import, export, and reset settings."
+    },
+    "settingsManagement": {
+      "string": "Settings management"
+    }
+  },
   "p4": {
     "description1": {
       "string": "Converts Scratch projects into HTML files, zip archives, or executable programs for Windows, macOS, and Linux."
@@ -13,7 +177,7 @@
       "string": "Report bugs, give feedback, and suggest ideas {onScratch} or {onGitHub}."
     },
     "disclaimer": {
-      "string": "This site is not affiliated with Scratch, the Scratch Team, or the Scratch Foundation."
+      "string": "This feature is not affiliated with Scratch, the Scratch Team, or the Scratch Foundation. This project is based on the TurboWarp Packager."
     },
     "description3-on": {
       "string": "on {brand}",
@@ -115,11 +279,15 @@
     }
   },
   "select": {
+    "chooseFile": {
+      "string": "Choose file",
+      "developer_comment": "Button that opens the system file picker"
+    },
     "select": {
       "string": "Select Project"
     },
     "selectHelp": {
-      "string": "Select the project you want to package by copying and pasting the Scratch project link or using one of the other modes. If you use a project you didn't make, make sure to credit the creator."
+      "string": "Select the current project file or paste a Scratch project link, upload a Scratch project file, or use other methods to continue. If you package a project you didn't make, make sure to credit the creator."
     },
     "id": {
       "string": "Scratch Project ID or URL",
@@ -151,6 +319,10 @@
     "noFileSelected": {
       "string": "No file selected",
       "developer_comment": "Error message"
+    },
+    "unsharedHelp": {
+      "string": "Unshared project? See workarounds",
+      "developer_comment": "Collapsible summary for help about unshared projects."
     },
     "unsharedProjects": {
       "string": "Unshared projects are no longer accessible using their project ID due to Scratch API changes.",
@@ -512,6 +684,15 @@
       "string": "Other environments (Click to open)",
       "developer_comment": "Text that can be clicked to expand list of environments to include some unrecommended ones."
     },
+    "otherEnvironmentsTitle": {
+      "string": "Other environments"
+    },
+    "closeOtherEnvironments": {
+      "string": "Close other environments"
+    },
+    "closePlatformNotes": {
+      "string": "Close platform notes"
+    },
     "otherEnvironmentsHelp": {
       "string": "Most new projects should use the options listed above instead.",
       "developer_comment": "Text describing the 'Other environments' section."
@@ -721,6 +902,167 @@
     "cancel": {
       "string": "Cancel",
       "description": "Button to cancel import"
+    },
+    "title": {
+      "string": "Importing project",
+      "description": "Title shown while importing a project from an external site"
+    },
+    "successTitle": {
+      "string": "Import complete",
+      "description": "Title shown after a project is successfully imported"
+    },
+    "successDescription": {
+      "string": "Your project is ready. Opening packager settings...",
+      "description": "Subtitle shown after a project is successfully imported"
+    }
+  },
+  "unpackager": {
+    "tabPack": {
+      "string": "Pack"
+    },
+    "tabUnpack": {
+      "string": "Unpack"
+    },
+    "more": {
+      "string": "More"
+    },
+    "moreTitle": {
+      "string": "More information"
+    },
+    "closeMore": {
+      "string": "Close more information"
+    },
+    "title": {
+      "string": "Unpackager"
+    },
+    "description": {
+      "string": "Select or drop an HTML or zip file, and the unpackager will try to extract the original Scratch project."
+    },
+    "notice": {
+      "string": "Having access to a packaged version of a project does not necessarily mean that you are legally allowed to unpackage the project, use it, modify it, redistribute it, sell it, or otherwise ignore copyright law. Ask the creator of the project for more information."
+    },
+    "results": {
+      "string": "Unpackaged projects"
+    },
+    "processing": {
+      "string": "Processing..."
+    },
+    "done": {
+      "string": "Done"
+    },
+    "download": {
+      "string": "Download {name} ({size})"
+    },
+    "failed": {
+      "string": "File could not be unpackaged."
+    },
+    "manualRequest": {
+      "string": "Create a manual unpackage request"
+    },
+    "encryptedTitle": {
+      "string": "Encrypted project"
+    },
+    "encryptedFile": {
+      "string": "\"{filename}\" is encrypted. Enter the password to unpackage it."
+    },
+    "encryptedGeneric": {
+      "string": "This project is encrypted. Enter the password to unpackage it."
+    },
+    "password": {
+      "string": "Password"
+    },
+    "wrongPassword": {
+      "string": "Wrong password. Please try again."
+    },
+    "unlock": {
+      "string": "Unlock"
+    },
+    "cancel": {
+      "string": "Cancel"
+    },
+    "chooseFile": {
+      "string": "Choose file"
+    },
+    "dropHint": {
+      "string": "or drop an HTML or zip file here"
+    },
+    "formatsHint": {
+      "string": ".zip and .html are supported, and you can select multiple files at once"
+    },
+    "dropActive": {
+      "string": "Drop to unpackage"
+    },
+    "manualTitle": {
+      "string": "Manual unpackage requests"
+    },
+    "manualTextPrefix": {
+      "string": "If the unpackager can't unpackage a project (this happens pretty often), you can "
+    },
+    "manualLinkText": {
+      "string": "create a manual unpackage request"
+    },
+    "manualTextSuffix": {
+      "string": " for volunteers to review."
+    },
+    "manualText2": {
+      "string": "In the future, we plan to have guides for anyone to manually unpackage projects, but those are not ready yet."
+    },
+    "supportedTitle": {
+      "string": "Supported packagers"
+    },
+    "supportedIntro": {
+      "string": "Unpackager is known to work on projects generated using these:"
+    },
+    "supportedTurbowarp": {
+      "string": "TurboWarp Packager"
+    },
+    "supportedTurbowarpRest": {
+      "string": " and everything based on it - all formats including HTML, zip, exe (script positions and comments are lost)"
+    },
+    "supportedForkphorus": {
+      "string": "forkphorus packager"
+    },
+    "supportedForkphorusRest": {
+      "string": " - all formats including HTML, zip, NW.js"
+    },
+    "supportedHtmlifier": {
+      "string": "HTMLifier"
+    },
+    "supportedHtmlifierRest": {
+      "string": " - HTML, zip (HTMLifier converts Scratch 2 projects to Scratch 3 so unpackaged project may be inaccurate)"
+    },
+    "codeTitle": {
+      "string": "Code"
+    },
+    "codeTextPrefix": {
+      "string": "Unpackager is "
+    },
+    "codeLinkText": {
+      "string": "open source"
+    },
+    "codeTextSuffix": {
+      "string": "."
+    },
+    "privacyTitle": {
+      "string": "Privacy"
+    },
+    "privacyText": {
+      "string": "Files are processed locally on your computer and never sent to any server."
+    },
+    "dontWantTitle": {
+      "string": "I don't want people to unpackage my projects"
+    },
+    "dontWant1": {
+      "string": "All of these project packagers work by embedding the project file and a project runner into the same file. When you open the file, some code passes that project file to the project runner. The unpackager simply does the same process."
+    },
+    "dontWant2": {
+      "string": "This problem is not unique to Scratch projects. Anything web-based has similar issues, as do game engines like Unity."
+    },
+    "dontWant3": {
+      "string": "We know this makes some people uncomfortable, but realistically you shouldn't worry. If you're worried about people stealing your assets, copyright law still exists. If you're selling something, pirates were never going to pay. Cheaters will always find a way. All of these problems existed long before the unpackager did."
+    },
+    "dontWant4": {
+      "string": "If this still bothers you, the topic to research is \"DRM\"."
     }
   }
 }

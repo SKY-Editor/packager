@@ -8,24 +8,26 @@
     display: flex;
     align-items: center;
     flex-direction: column;
+    gap: var(--sky-space-1);
   }
   .bar-outer {
-    width: 200px;
-    height: 10px;
-    border: 1px solid currentColor;
-    margin-bottom: 4px;
-    background: black;
-  }
-  :global([theme="dark"]) .bar-outer {
-    background: transparent;
+    width: 220px;
+    height: 8px;
+    border: 0;
+    border-radius: var(--sky-radius-pill);
+    background-color: var(--sky-surface-muted);
+    overflow: hidden;
   }
   .bar-inner {
     height: 100%;
     width: 0;
-    background: white;
+    border-radius: var(--sky-radius-pill);
+    background-color: var(--sky-accent);
+    transition: width var(--sky-transition);
   }
   .text {
-    font-style: italic;
+    font-size: var(--sky-font-size-sm);
+    color: var(--sky-text-muted);
   }
 </style>
 

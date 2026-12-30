@@ -1,24 +1,37 @@
 <script>
   import Section from './Section.svelte';
-  const color = '#b117f8';
+  const color = 'var(--sky-accent)';
 </script>
 
 <style>
+  .badge-row {
+    margin: 0 0 var(--sky-space-2);
+  }
   .badge {
-    background-color: #b117f8;
-    border-bottom: 2px solid #6f0073;
-    color: white;
-    padding: 2px 5px;
-    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: var(--sky-radius-pill);
+    background-color: var(--sky-badge-bg, var(--sky-accent));
+    color: var(--sky-on-accent, #ffffff);
+    font-size: var(--sky-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .news-text {
+    margin: 0;
+    color: var(--sky-text);
+    font-size: var(--sky-font-size-sm);
+    line-height: var(--sky-leading);
   }
 </style>
 
-<Section accent={color}>
+<Section>
   <div lang="en">
-    <p>
-      <span class="badge">New!</span>
+    <p class="badge-row">
+      <span class="badge" style="--sky-badge-bg: {color}">New!</span>
     </p>
-    <p>
+    <p class="news-text">
       Infinite clones is now actually infinite instead of being limited to 9,999,999,999 (though you may encounter significant practical limitations long before reaching that limit).
     </p>
   </div>

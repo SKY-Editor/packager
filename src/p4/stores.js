@@ -49,7 +49,16 @@ try {
 } catch (e) {
   // Ignore
 }
+// SKY Editor: 标记主题交由编辑器控制（页面自身的主题记忆随即失效）
+export const themeControlledByEditor = {
+  value: false
+};
+
 theme.subscribe((value) => {
+  // SKY Editor: 主题由编辑器接管时（内嵌于编辑器的打包/解包窗口），不再记忆到本页 localStorage
+  if (themeControlledByEditor.value) {
+    return;
+  }
   try {
     if (value === 'system') {
       localStorage.removeItem(THEME_KEY);

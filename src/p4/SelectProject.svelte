@@ -1,11 +1,11 @@
 <script>
-  import {onMount, tick} from 'svelte';
+  import {createEventDispatcher, onMount, tick} from 'svelte';
   import {_} from '../locales';
   import Section from './Section.svelte';
   import Button from './Button.svelte';
   import DropArea from './DropArea.svelte';
   import ComplexMessage from './ComplexMessage.svelte';
-  import ImportingProject from './ImportProject.svelte';
+  import Collapsible from './Collapsible.svelte';
   import writablePersistentStore from './persistent-store';
   import {progress, currentTask} from './stores';
   import {UserError} from '../common/errors';
@@ -16,6 +16,7 @@
   import importExternalProject from './import-external-project';
 
   const defaultProjectId = '60917032';
+  const dispatch = createEventDispatcher();
 
   const type = writablePersistentStore('SelectProject.type', 'id');
   const projectId = writablePersistentStore('SelectProject.id', defaultProjectId);
@@ -27,24 +28,49 @@
     $projectId = projectIdInURL;
   }
 
+  // 外部导入（从 SKYEditor 打开打包/解包器时传入当前项目）的展示状态：
+  // receiving → processing → success（展示打勾动画后自动关闭遮罩）
   let isImportingProject = false;
+  let importPhase = 'receiving';
+  let importSession = 0;
+  let importStartedAt = 0;
+  const MIN_IMPORT_DISPLAY_MS = 1000;
+  const IMPORT_SUCCESS_HOLD_MS = 1700;
+
+  const waitFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   importExternalProject({
     onStartImporting: () => {
+      importSession += 1;
+      importStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      importPhase = 'receiving';
       isImportingProject = true;
     },
     onCancelImporting: () => {
+      if (!isImportingProject) {
+        return;
+      }
+      importSession += 1;
       isImportingProject = false;
+      importPhase = 'receiving';
     },
     onFinishImporting: (files) => {
-      if (!isImportingProject) {
+      if (!isImportingProject || importPhase !== 'receiving') {
         // Import was cancelled.
         return;
       }
+      importPhase = 'processing';
       $type = 'file';
-      isImportingProject = false;
       fileInputElement.files = files;
       setFiles(files);
     }
+  });
+
+  // 导入遮罩需要挂到 P4 根节点，避免成功后切到“性能”分页时被 hidden 的
+  // 项目面板一起隐藏，导致打勾动画看不到。
+  $: dispatch('importstate', {
+    visible: isImportingProject,
+    phase: importPhase
   });
 
   export let projectData = null;
@@ -98,8 +124,11 @@
     });
   }
 
+  let pickedFileName = '';
+
   const setFiles = (files) => {
     resetProjectAndCancelTask();
+    pickedFileName = files.length ? files[0].name : '';
     if (fileInputElement.files !== files) {
       fileInputElement.files = files;
     }
@@ -195,43 +224,178 @@
   const load = async () => {
     resetProjectAndCancelTask();
     const task = new Task();
-    projectData = await task.do(internalLoad(task));
-    task.done();
+    const externalImport = isImportingProject && importPhase === 'processing';
+    const session = importSession;
+    try {
+      projectData = await task.do(internalLoad(task));
+      task.done();
+    } catch (e) {
+      // 真正的错误已由 Task.error() 交给错误弹窗展示；这里只负责收掉导入遮罩。
+      if (externalImport && session === importSession) {
+        isImportingProject = false;
+        importPhase = 'receiving';
+      }
+      return;
+    }
+
+    if (!externalImport || session !== importSession) {
+      return;
+    }
+
+    // 小作品也可能瞬间载入完成，保证载入动画完整播放一段，不出现一闪而过。
+    const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - importStartedAt;
+    const remaining = Math.max(0, MIN_IMPORT_DISPLAY_MS - elapsed);
+    if (remaining > 0) {
+      await waitFor(remaining);
+    }
+    if (!isImportingProject || importPhase !== 'processing' || session !== importSession) {
+      return;
+    }
+
+    importPhase = 'success';
+    await waitFor(IMPORT_SUCCESS_HOLD_MS);
+    if (importPhase === 'success' && session === importSession) {
+      isImportingProject = false;
+      importPhase = 'receiving';
+    }
   };
+
+  const handleImportCancel = () => {
+    if (!isImportingProject || importPhase === 'success') {
+      return;
+    }
+    const wasProcessing = importPhase === 'processing';
+    importSession += 1;
+    isImportingProject = false;
+    importPhase = 'receiving';
+    if (wasProcessing) {
+      resetProjectAndCancelTask();
+    }
+  };
+
+  export function cancelExternalImport() {
+    handleImportCancel();
+  }
 </script>
 
 <style>
-  input[type="text"] {
-    max-width: 300px;
-    flex-grow: 1;
-  }
   .options {
-    margin: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sky-space-2);
+    margin: var(--sky-space-4) 0 var(--sky-space-5);
   }
   .option {
-    min-height: 25px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    gap: var(--sky-space-2);
+    min-height: 44px;
+    padding: var(--sky-space-2) var(--sky-space-3);
+    box-sizing: border-box;
+    border: 1px solid var(--sky-border);
+    border-radius: var(--sky-radius-md);
+    background-color: var(--sky-surface);
+    transition:
+      border-color var(--sky-transition),
+      background-color var(--sky-transition),
+      box-shadow var(--sky-transition);
   }
-  input[type="text"], input[type="file"] {
-    margin-left: 4px;
+  .option:hover {
+    border-color: var(--sky-border-strong);
+    background-color: var(--sky-surface-muted);
+  }
+  .option.selected {
+    border-color: var(--sky-accent);
+    background-color: var(--sky-accent-soft);
+    box-shadow: var(--sky-shadow-xs);
+  }
+  .option label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sky-space-2);
+    font-size: var(--sky-font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  input[type="radio"] {
+    margin: 0;
+    cursor: pointer;
+  }
+  input[type="text"] {
+    max-width: 320px;
+    min-height: 32px;
+    flex-grow: 1;
+    padding: 0 var(--sky-space-3);
+    box-sizing: border-box;
+    font-size: var(--sky-font-size-sm);
+    border-radius: var(--sky-radius-sm);
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: var(--sky-accent);
+    box-shadow: 0 0 0 3px var(--sky-accent-soft);
+  }
+  /* 原生 file 输入彻底隐藏，改由自定义按钮触发，避免浏览器默认按钮与文件名文本 */
+  .native-file-input {
+    display: none;
+  }
+  .file-pick {
+    min-height: 32px;
+    padding: 0 var(--sky-space-4);
+    font-size: var(--sky-font-size-sm);
+  }
+  .file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sky-text);
+    font-size: var(--sky-font-size-sm);
+    font-weight: 600;
+  }
+  .file-name.is-empty {
+    color: var(--sky-text-muted);
+    font-weight: 400;
+  }
+  .hint {
+    color: var(--sky-text-muted);
+    font-size: var(--sky-font-size-sm);
+  }
+  .actions {
+    margin-top: var(--sky-space-5);
+    padding-top: var(--sky-space-4);
+    border-top: 1px solid var(--sky-border);
+  }
+  .unshared-help {
+    margin-top: 4px;
+  }
+  .unshared-help :global(.collapsible) {
+    margin: 0;
+  }
+  .unshared-help :global(.head) {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: var(--sky-font-size-sm);
+  }
+  .unshared-help :global(.body-inner) {
+    padding: 2px 10px 8px;
+  }
+  .unshared-help :global(.hint) {
+    margin: 4px 0;
+    font-size: var(--sky-font-size-xs);
+    line-height: 1.5;
   }
 </style>
 
-{#if isImportingProject}
-  <ImportingProject on:cancel={() => {
-    isImportingProject = false;
-  }} />
-{/if}
-
 <DropArea on:drop={handleDrop}>
-  <Section accent="#4C97FF">
+  <Section>
     <h2>{$_('select.select')}</h2>
-    <p>{$_('select.selectHelp')}</p>
+    <p class="hint">{$_('select.selectHelp')}</p>
 
     <div class="options">
-      <div class="option">
+      <div class="option" class:selected={$type === "id"}>
         <label>
           <input type="radio" name="project-type" bind:group={$type} value="id">
           {$_('select.id')}
@@ -241,14 +405,33 @@
         {/if}
       </div>
       <!-- TurboWarp Desktop looks for the file-input-option class for special handling, so be careful when modifying this. -->
-      <div class="option file-input-option">
+      <div class="option file-input-option" class:selected={$type === "file"}>
         <label>
           <input type="radio" name="project-type" bind:group={$type} value="file">
           {$_('select.file')}
         </label>
-        <input hidden={$type !== "file"} on:change={handleFileInputChange} bind:this={fileInputElement} type="file" accept=".sb,.sb2,.sb3">
+        <input
+          class="native-file-input"
+          hidden={$type !== "file"}
+          on:change={handleFileInputChange}
+          bind:this={fileInputElement}
+          type="file"
+          accept=".sb,.sb2,.sb3"
+        >
+        {#if $type === "file"}
+          <button
+            type="button"
+            class="sky-btn sky-btn--secondary file-pick"
+            on:click={() => fileInputElement && fileInputElement.click()}
+          >
+            {$_('select.chooseFile')}
+          </button>
+          <span class="file-name" class:is-empty={!pickedFileName}>
+            {pickedFileName || $_('select.noFileSelected')}
+          </span>
+        {/if}
       </div>
-      <div class="option">
+      <div class="option" class:selected={$type === "url"}>
         <label>
           <input type="radio" name="project-type" bind:group={$type} value="url">
           {$_('select.url')}
@@ -260,32 +443,38 @@
     </div>
 
     {#if $type === "id"}
-      <p>
-        {$_('select.unsharedProjects')}
-      </p>
-      <p>
-        {$_('select.unsharedProjectsWorkaround')}
-      </p>
-      <p>
-        <ComplexMessage
-          message={$_('select.unsharedProjectsMore')}
-          values={{
-            link: {
-              text: 'https://docs.turbowarp.org/unshared-projects',
-              href: 'https://docs.turbowarp.org/unshared-projects',
-              newTab: true
-            }
-          }}
-        />
-      </p>
+      <div class="unshared-help">
+        <Collapsible summary={$_('select.unsharedHelp')}>
+          <p class="hint">
+            {$_('select.unsharedProjects')}
+          </p>
+          <p class="hint">
+            {$_('select.unsharedProjectsWorkaround')}
+          </p>
+          <p class="hint">
+            <ComplexMessage
+              message={$_('select.unsharedProjectsMore')}
+              values={{
+                link: {
+                  text: 'https://docs.turbowarp.org/unshared-projects',
+                  href: 'https://docs.turbowarp.org/unshared-projects',
+                  newTab: true
+                }
+              }}
+            />
+          </p>
+        </Collapsible>
+      </div>
     {/if}
 
-    <Button on:click={load} text={$_('select.loadProject')} />
+    <div class="actions">
+      <Button on:click={load} text={$_('select.loadProject')} />
+    </div>
   </Section>
 </DropArea>
 
 {#if !$progress.visible && !projectData}
   <Section caption>
-    <p>{$_('select.loadToContinue')}</p>
+    <p style="margin: 0;">{$_('select.loadToContinue')}</p>
   </Section>
 {/if}
